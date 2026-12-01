@@ -1,0 +1,151 @@
+prompt_type	intent	requires_confirmation	prompt
+code	create	false	Create a FastAPI endpoint that returns the current server version as JSON.
+code	create	false	Add a command-line option that writes generated output to a UTF-8 file.
+code	create	false	Build a React settings page with accessible labels and client-side validation.
+code	create	false	Create a PostgreSQL migration for a nullable last_login timestamp on users.
+code	create	false	Add a retry helper with exponential backoff and a maximum of four attempts.
+code	create	false	Implement a Python function that converts nested dictionaries into dotted keys.
+code	create	false	Create a Go HTTP health endpoint that returns status and build information.
+code	create	false	Add a dark mode toggle that persists the selection in local storage.
+code	create	false	Implement a Kotlin data class for paginated API responses with a generic item type.
+code	create	false	Add a background task that removes expired sessions once per hour.
+code	create	false	Create a Rust parser for comma-separated values that supports quoted fields.
+code	create	false	Add a unit test fixture that creates a temporary SQLite database.
+code	modify_existing_code	false	Add password reset support to the existing FastAPI account routes.
+code	modify_existing_code	false	Update the current login form to display server validation errors inline.
+code	modify_existing_code	false	Extend the existing Product model with an optional sku field.
+code	modify_existing_code	false	Change the current API response to include a request_id field.
+code	modify_existing_code	false	Add pagination to the existing product catalog without changing its route.
+code	modify_existing_code	false	Make the current settings page save changes through the existing API client.
+code	modify_existing_code	false	Update the existing email job to include the user's display name.
+code	modify_existing_code	false	Add support for dark mode to the app's current theme provider.
+code	modify_existing_code	false	Extend the existing CSV export to include the order creation date.
+code	modify_existing_code	false	Add a logout button to the current navigation bar and use the auth store.
+code	modify_existing_code	false	Update the current database query to exclude archived records.
+code	modify_existing_code	false	Add an optional timeout parameter to the existing HTTP client method.
+code	debug	false	Plz fix teh 401 error when a valid user logs in and explain the root cause.
+code	debug	false	Fix the off-by-one error that drops the last row from CSV exports.
+code	debug	false	The checkout page hangs after payment succeeds; trace and correct the bug.
+code	debug	false	My test passes alone but fails after another test changes shared state.
+code	debug	false	The API returns 401 even when I send a valid bearer token.
+code	debug	false	Fix the Python traceback caused by None reaching the date formatter.
+code	debug	false	The image upload works locally but returns 413 in production; identify why.
+code	debug	false	Resolve the race condition that creates duplicate jobs when two workers start together.
+code	debug	false	The pagination links repeat page two instead of advancing to page three.
+code	debug	false	Find why this SQL migration fails on a fresh database but not an upgraded one.
+code	debug	false	Fix the mobile layout where the submit button is hidden behind the keyboard.
+code	debug	false	The background task is marked complete even when its database transaction rolls back.
+code	refactor	false	Refactor the payment handler into smaller functions without changing behavior.
+code	refactor	false	Separate validation from persistence in the current user registration service.
+code	refactor	false	Replace duplicated date formatting code with one shared helper.
+code	refactor	false	Refactor this React component to use the existing custom hook for fetching data.
+code	refactor	false	Improve the organization of the CLI command module while keeping its options stable.
+code	refactor	false	Split the large order service into focused modules and preserve its public methods.
+code	refactor	false	Refactor the nested conditionals in this parser for readability and identical outputs.
+code	refactor	false	Move repeated authorization checks into the existing permission service.
+code	refactor	false	Convert the callback-based file loader to async and keep error behavior unchanged.
+code	refactor	false	Reduce duplication between the create and update serializers.
+code	refactor	false	Refactor the test setup to use shared fixtures instead of repeated boilerplate.
+code	refactor	false	Reorganize the CSS selectors into component-scoped styles without changing the design.
+code	optimize_performance	false	The product list query is slow with 200000 rows; profile it and reduce database work.
+code	optimize_performance	false	Reduce memory use while processing large JSON files in this Python importer.
+code	optimize_performance	false	Speed up this image thumbnail pipeline without changing output dimensions.
+code	optimize_performance	false	Optimize the React dashboard because scrolling stutters with 5000 records.
+code	optimize_performance	false	Find a faster algorithm for this function that sorts repeated values.
+code	optimize_performance	false	Reduce cold-start time for the serverless function while preserving behavior.
+code	optimize_performance	false	The report takes 30 seconds to render; identify the slowest operations and improve them.
+code	optimize_performance	false	Improve throughput in the Go worker that handles one job at a time.
+code	optimize_performance	false	Reduce unnecessary network requests when changing filters on the search page.
+code	optimize_performance	false	Optimize this SQL query and explain which index would help it.
+code	optimize_performance	false	Lower peak memory when exporting millions of records to a CSV file.
+code	optimize_performance	true	The app feels slow lately; measure the likely bottleneck before suggesting a targeted fix.
+code	explain	false	Explain how this FastAPI dependency injection function works step by step.
+code	explain	false	What does the Python context manager in this file guarantee when an exception occurs?
+code	explain	false	Explain the difference between these two React state update patterns.
+code	explain	false	Walk me through how the current authentication middleware validates a request.
+code	explain	false	Explain why this SQL query uses a left join instead of an inner join.
+code	explain	false	Describe how this Rust lifetime annotation affects the returned reference.
+code	explain	false	Explain how the retry decorator decides which errors to retry.
+code	explain	false	What is the purpose of this Kubernetes readiness probe configuration?
+code	explain	false	Explain how this database transaction is committed or rolled back.
+code	explain	false	Walk through the data flow from this form to the API response.
+code	explain	false	Explain what this TypeScript conditional type evaluates to for a union.
+code	explain	false	Describe how the cache invalidation works in the existing service.
+code	analyze	false	Review the authentication flow for security weaknesses and cite the relevant files.
+code	analyze	false	Analyze whether this retry policy can overload the downstream service.
+code	analyze	false	Review the database schema for consistency problems in order status transitions.
+code	analyze	false	Assess the error handling in this API and identify uncaught failure paths.
+code	analyze	false	Analyze the dependency graph for circular imports and report the modules involved.
+code	analyze	false	Review this concurrency code for shared-state races and explain the evidence.
+code	analyze	false	Assess whether the current cache invalidation strategy can serve stale user data.
+code	analyze	false	Analyze these test failures and group them by likely root cause.
+code	analyze	false	Review the API routes for inconsistent validation and response formats.
+code	analyze	false	Assess the migration rollback plan for data-loss risks.
+code	analyze	false	Analyze why the new build increased bundle size by 35 percent.
+code	analyze	true	Look at the project and tell me if anything seems wrong or risky.
+content	summarize	false	Summarize this meeting transcript into decisions, owners, and due dates.
+content	summarize	false	Turn the following research notes into a concise executive summary.
+content	summarize	false	Summarize chapter three in five bullet points for a high-school student.
+content	summarize	false	Condense this long support thread into the customer's issue and current status.
+content	summarize	false	Summarize the attached policy while preserving exceptions and deadlines.
+content	summarize	false	Extract the main argument and supporting evidence from this essay.
+content	summarize	false	Create a 150-word summary of this product review without adding claims.
+content	summarize	false	Summarize these release notes by feature, fix, and known limitation.
+content	summarize	false	Give me the key points from this interview transcript in chronological order.
+content	summarize	false	Condense this project update for a weekly email to leadership.
+content	summarize	false	Summarize this article for a reader who has no medical background.
+content	summarize	false	Turn these lecture notes into a short study guide with the key terms.
+content	research	false	Research recent evidence on heat pumps and include links to primary sources.
+content	research	false	Compare the current privacy laws in India and the European Union using official sources.
+content	research	false	Find peer-reviewed studies on sleep duration and attention in adolescents.
+content	research	false	Research the history of the Silk Road and distinguish established facts from disputed claims.
+content	research	false	Compare three open-source vector databases using their official documentation.
+content	research	false	Find current eligibility rules for this government scholarship and cite the source pages.
+content	research	false	Research the causes of coral bleaching using scientific papers and agency reports.
+content	research	false	Compare battery recycling methods and summarize their documented tradeoffs.
+content	research	false	Investigate the public launch dates and pricing history of these two products.
+content	research	false	Find official guidance for securing a small business Wi-Fi network.
+content	research	false	Research how urban tree cover affects summer temperatures in Indian cities.
+content	research	true	Find trustworthy information about this topic and explain what questions remain unanswered.
+image	generate_image	false	A photorealistic red fox standing in fresh snow beneath blue twilight in a pine forest.
+image	generate_image	false	Create a cinematic wide shot of a vintage train crossing a stone bridge at dawn.
+image	generate_image	false	A minimalist album cover with a single orange sun over a deep navy sea.
+image	generate_image	false	An editorial portrait of an elderly ceramic artist in a warm, sunlit studio.
+image	generate_image	false	Show a tiny astronaut tending flowers inside a glass greenhouse on the moon.
+image	generate_image	false	A detailed isometric illustration of a coastal town during a summer festival.
+image	generate_image	false	An elegant glass perfume bottle on black marble with soft dramatic lighting.
+image	generate_image	false	Draw a friendly robot reading beneath a tree in a children's picture-book style.
+image	generate_image	false	Aerial photograph of terraced rice fields in Nepal just after monsoon rain.
+image	generate_image	false	Design a clean vector icon of a blue whale for a marine conservation app.
+image	generate_image	false	A surreal desert landscape where enormous paper flowers cast long shadows.
+image	generate_image	false	Macro photograph of a dew-covered spiderweb with a soft green background.
+content	write_content	false	Write a 700-word mystery story about a missing key in a quiet mountain hotel.
+content	write_content	false	Draft a two-minute graduation speech that is warm, funny, and sincere.
+content	write_content	false	Write a 30-second video script introducing a beginner's guide to home gardening.
+content	write_content	false	Create a five-email welcome sequence for new users of a budgeting app.
+content	write_content	false	Write a product description for a durable backpack aimed at daily commuters.
+content	write_content	false	Draft a polite but firm email asking a vendor to correct an overdue invoice.
+content	write_content	false	Write the opening scene of a science-fiction screenplay set on a flooded city.
+content	write_content	false	Create a short bedtime story about a nervous dragon learning to fly.
+content	write_content	false	Write a LinkedIn post announcing our community library's new weekend hours.
+content	write_content	false	Draft a 45-second podcast ad for a local language-learning service.
+content	write_content	false	Write a clear FAQ answer explaining how customers can return a damaged item.
+content	write_content	true	Write something inspiring for our launch; keep it short and sound like us.
+content	unknown	true	Make it better.
+content	unknown	true	Fix this.
+content	unknown	true	Can you handle it?
+content	unknown	true	Do the thing we discussed.
+content	unknown	true	Change that one.
+content	unknown	true	Help me with this please.
+content	unknown	true	Make it more professional.
+content	unknown	true	Can u fix the stuff from b4?
+content	unknown	true	Improve the current one but don't change the other thing.
+content	unknown	true	Do what I meant earlier.
+content	unknown	true	Could you make this work better somehow?
+content	unknown	true	Update it like we talked about yesterday.
+content	casual_chat	false	Hi there, how are you doing today?
+content	casual_chat	false	Thanks, that explanation helped a lot.
+content	casual_chat	false	What can you help me with?
+content	casual_chat	false	That's interesting; tell me more.
+content	casual_chat	false	Good morning!
+content	casual_chat	false	No worries, I was just saying hello.

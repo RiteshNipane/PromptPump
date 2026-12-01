@@ -189,6 +189,7 @@ def build_system_prompt(
     mode: PromptMode | str = PromptMode.CODE,
     *,
     new_project: bool = False,
+    confirmed_intent: str | None = None,
 ) -> str:
     """Assemble the mode-specific system prompt for the local model."""
     selected = PromptMode(mode)
@@ -217,6 +218,12 @@ def build_system_prompt(
         template = _CREATIVE_PROMPT_TEMPLATE.replace(
             "{{MODE_RULES}}", _CREATIVE_MODE_RULES[selected]
         )
+    if confirmed_intent:
+        from .intent.instructions import render_intent_instructions
+
+        guidance = render_intent_instructions(confirmed_intent, selected.value)
+        if guidance:
+            template += f"\n\nCONFIRMED INTENT GUIDANCE:\n- {guidance}"
     return template.replace("{{TAG_LIST}}", render_tag_list(tags))
 
 
@@ -226,6 +233,7 @@ def build_user_message(
     mode: PromptMode | str = PromptMode.CODE,
     *,
     new_project: bool = False,
+    intent_context: str | None = None,
 ) -> str:
     """Wrap the user request and, for code mode, its workspace snapshot."""
     selected = PromptMode(mode)
@@ -235,12 +243,19 @@ def build_user_message(
                 "NEW PROJECT. No workspace scan was performed. No existing files, modules, APIs, "
                 "or dependencies have been confirmed."
             )
-        return (
+        message = (
             f"<shorthand_request>\n{shorthand.strip()}\n</shorthand_request>\n\n"
             f"<workspace>\n{workspace_text.strip()}\n</workspace>\n\n"
             "Compile the master prompt now. Output only the seven XML-tagged sections."
         )
-    return (
-        f"<shorthand_request>\n{shorthand.strip()}\n</shorthand_request>\n\n"
-        "Enhance this request as a prompt. Output only the seven XML-tagged sections."
-    )
+    else:
+        message = (
+            f"<shorthand_request>\n{shorthand.strip()}\n</shorthand_request>\n\n"
+            "Enhance this request as a prompt. Output only the seven XML-tagged sections."
+        )
+    if intent_context:
+        message += (
+            f"\n\n<intent_clarification>\n{intent_context.strip()}\n</intent_clarification>\n"
+            "Use this clarification as additional context while preserving the original request."
+        )
+    return message

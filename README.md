@@ -129,6 +129,45 @@ Image and content modes do not scan the current folder. Code mode remains the de
 instruction-following Ollama model suited to creative prompting (for example, `--model qwen2.5:7b`
 if installed); PromptPump enhances prompts and does not generate the final image or story itself.
 
+### Smart Intent Detection
+
+Smart Intent Detection is an optional Ollama-powered step that classifies the requested output
+and intent before compilation. It is **off by default** to preserve the current workflow. The
+interactive menu offers setup once; setup lists installed chat models and checks the selected
+model's structured JSON response. No model is downloaded unless you explicitly approve it.
+
+```bash
+promptpump intent configure             # interactive model, mode, and feedback setup
+promptpump intent configure --enable --model qwen2.5:1.5b --mode smart
+promptpump intent status
+promptpump intent models
+```
+
+The `smart` mode automatically accepts scores at or above `0.85` and asks for confirmation below
+that threshold. Below `0.60`, it defaults to asking for clarification. Scores are model-reported
+heuristics, not calibrated probabilities. `confirm` always asks, `auto` always proceeds, and
+`off` skips classification. Thresholds and timeout can be changed during `intent configure`.
+
+```bash
+promptpump run "make this better" --intent-mode smart
+promptpump run "a futuristic city at night" --intent-mode auto
+promptpump run "explain this module" --type code --intent explain
+promptpump run "a fox in a snowy forest" --intent generate_image --dry-run
+```
+
+An explicit `--type` fixes the prompt workflow; `--intent` skips classification and supplies an
+intent directly. In a non-interactive shell, uncertain `smart` or `confirm` runs stop with a
+rerun instruction rather than waiting for input. The original request is always retained as the
+compiler input; a selected intent only adds relevant guidance. Image and content guidance never
+adds code-generation instructions.
+
+Correction collection is disabled by default and is separately consent-gated. When enabled,
+corrections are saved only in `~/.promptpump/intent-feedback.jsonl`; they are never sent to a
+service. Review or export the records with `promptpump intent feedback show` and
+`promptpump intent feedback export --output corrections.jsonl`. Fine-tuning is not part of the
+standard install and feedback is never used to retrain automatically. See
+[Smart Intent Detection details](docs/intent-detection.md).
+
 Local models can take a minute or two on CPU. If a run takes over two minutes (or approaches its timeout), PromptPump suggests switching models. After a run, it also suggests a smaller installed model when decode speed is below 5 tokens/s. Use `promptpump model` to select one, or `--timeout 900` for big models on slow machines.
 
 ### Examples
@@ -223,13 +262,19 @@ promptpump run "a fox in a snowy forest at dusk" --type image
 | `promptpump stacks` | List available stack profiles |
 | `promptpump doctor` | Check Ollama connectivity and model availability |
 | `promptpump telemetry` | Measure TTFT, tokens/sec, token counts, and peak GPU memory on your machine |
+| `promptpump intent status` | Show local intent settings and model availability |
+| `promptpump intent configure` | Configure optional intent classification and confirmation |
+| `promptpump intent models` | List Ollama models available to the intent classifier |
+| `promptpump intent feedback export` | Export consented local corrections to JSONL |
 | `promptpump --version` | Show the installed version |
 
 ### `run` options
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `--type` | `code` | Prompt workflow: `code`, `image`, or `content` |
+| `--type` | inferred when intent detection is enabled; otherwise `code` | Explicitly select `code`, `image`, or `content` |
+| `--intent-mode` | saved setting or `off` | Intent handling: `off`, `auto`, `smart`, or `confirm` |
+| `--intent` | none | Explicit intent override; bypasses classifier inference |
 | `--stack`, `-s` | none | Inject stack rules; repeatable |
 | `--copy / --no-copy` | copy | Copy the result to the clipboard |
 | `--path`, `-p` | `.` | Project directory to scan |
@@ -282,6 +327,7 @@ playwright`.
 - **Code mode** lets you select new-project prompting without a scan or ongoing-project prompting with a selected workspace scan. Ongoing prompts are grounded in scan facts and checked for unsupported file/function references.
 - **Image mode** validates image-specific sections for subject/scene, visual style, composition/lighting, and constraints. It skips workspace scanning, code grounding, and code-reference warnings.
 - **Content mode** validates sections for audience/context, content structure, voice/style, and boundaries. It also skips workspace scanning, code grounding, and code-reference warnings.
+- **Optional intent detection** uses a separate Ollama call before workspace scanning, then passes a confirmed intent and any clarification to the existing compiler. It can be disabled without changing legacy compilation behavior.
 - Filler text, reasoning blocks, and wrapping code fences are stripped in every mode. Missing required sections trigger one repair attempt.
 
 **Safe by default**
@@ -383,7 +429,9 @@ placement.
 
 ## Evaluation status
 
-**Automated test suite (2026-11-22):** `python -m pytest -q` — **84 passed** (2 dependency deprecation warnings).
+**Current automated test suite (2026-12-01):** `python -m pytest -q` — **129 passed** (2 dependency deprecation warnings).
+
+**Historical automated test suite (2026-11-22):** **84 passed** (2 dependency deprecation warnings).
 
 **Prompt-quality pilot (2026-11-22, final run):** three synthetic Python tasks, one generation
 per task and condition, using `qwen2.5-coder:7b-instruct-q4_K_M` with Ollama 0.40.16. All
@@ -406,6 +454,44 @@ and [raw results](benchmarks/prompt_quality/results/0.2.0-pilot.json) are includ
 
 Reproduce with `python benchmarks/prompt_quality/run.py --model qwen2.5-coder:7b-instruct-q4_K_M`.
 
+**Smart Intent Detection benchmark (2026-12-01):** one full run of the 150-prompt corpus using the
+installed `qwen2.5-coder:7b-instruct-q4_K_M` model produced these classifier results:
+
+| Measure | Result |
+| --- | ---: |
+| Intent accuracy | 84.0% |
+| Macro precision | 87.9% |
+| Macro recall | 82.1% |
+| Macro F1 | 81.6% |
+| Unknown-intent F1 | 60.9% |
+| Mean classification latency | 4.62 s |
+
+The first full run exposed that six of 16 labeled ambiguous prompts were auto-accepted at the
+initial thresholds. Deterministic checks for missing topics, absent style examples, vague goals,
+and references to prior context now catch those cases. A measured rerun of the 16 ambiguous prompts
+confirmed **16/16 require confirmation** and **0/16 false auto-accepts**. The rule scan matched no
+clear prompt rows; rescoring the full-run counts raises confirmation frequency from 12% to 16% and
+gives ambiguous detection 100% recall (precision 66.7%, F1 80.0%). The classifier metrics and
+confirmation rescore are available in the [full-run report](benchmarks/results/intent-quality-qwen2.5-coder-7b.json),
+[confirmation rescore](benchmarks/results/intent-quality-confirmation-rescore.json), and
+[16-prompt threshold run](benchmarks/results/intent-ambiguity-threshold-sweep-after-rules.json).
+
+This is a single model and manually labeled corpus, not a general quality guarantee. Ollama's
+confidence values are heuristic scores, not calibrated probabilities. A fine-tuned model is not
+bundled and no improvement claim is made. Reproduce the 150-prompt run against a local model with:
+
+```bash
+python -m benchmarks.intent_quality --model qwen2.5:1.5b --output intent-results.json
+# Optionally compare another installed model on the same prompts:
+python -m benchmarks.intent_quality --model qwen2.5:1.5b --compare-model qwen2.5:3b
+# Recheck confirmation handling and score threshold choices on ambiguous examples:
+python -m benchmarks.intent_quality --model qwen2.5:1.5b --ambiguous-only --threshold-sweep 0.85,0.90,0.95,0.99
+```
+
+Reports include accuracy, macro precision/recall/F1, confusion matrices, unknown-intent and
+ambiguity-detection scores, confirmation frequency, false auto-accept rate, sample predictions,
+and average local inference latency.
+
 ---
 
 ## Tips for best results
@@ -426,6 +512,9 @@ Reproduce with `python benchmarks/prompt_quality/run.py --model qwen2.5-coder:7b
 | `Ollama ran out of memory` | Run `ollama ps`, then `ollama stop <model>` for models you are not using; close heavy apps; use a smaller model or `--num-ctx 6144` |
 | Garbled characters (`Γö£ΓÇÉ`) or `NativeCommandError` after `> file` / `2> file` in Windows PowerShell 5.1 | PowerShell re-encodes redirected output. Use `--output prompt.md` and `--log notes.txt` instead: PromptPump writes both files itself as UTF-8 |
 | `Cannot reach Ollama` | Start it with `ollama serve` (or open the Ollama app) and run `promptpump doctor` |
+| Smart intent setup says Ollama is unavailable | Start Ollama, run `promptpump intent models`, then retry `promptpump intent configure`; or leave intent detection disabled |
+| Intent confirmation is required in a pipeline | Rerun in a terminal, pass `--intent` and optionally `--type`, or choose `--intent-mode auto` if unattended automatic selection is acceptable |
+| Intent detection picked an unsuitable model | Run `promptpump intent models`, then set an installed model with `promptpump intent configure --enable --model <name>` |
 | No Ollama chat model is installed | Install any chat model, such as `ollama pull deepseek-r1:8b`; PromptPump discovers it automatically |
 | Timeout on a slow machine | Add `--timeout 900`, or use the 7B model |
 | Slow generation or low tokens/sec | Use the suggested smaller installed model with `promptpump model <name>`, or run `promptpump model` to choose interactively |
@@ -457,8 +546,12 @@ promptpump/
 ├── telemetry.py  # TTFT, tokens/sec, peak GPU memory, hardware report
 ├── tokens.py     # Token counters
 ├── templates.py  # Prompt mode schemas and system prompt assembly
+├── intent/       # Ollama intent classifier, confidence, confirmation, config, feedback
 └── stack_profiles.py  # Stack definitions, aliases, and canonical resolution
 ```
+
+Run the measured intent benchmark with `python -m benchmarks.intent_quality`; see
+`benchmarks/intent_quality.tsv` for its labels and `docs/intent-detection.md` for the design.
 
 Adding a stack is one entry in `stack_profiles.py`. Pull requests and issues are welcome.
 

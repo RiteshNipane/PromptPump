@@ -1,1 +1,6 @@
 include docs/ollama-models.md
+include docs/intent-detection.md
+include benchmarks/__init__.py
+include benchmarks/intent_quality.py
+include benchmarks/intent_quality.tsv
+recursive-include benchmarks/results *.json

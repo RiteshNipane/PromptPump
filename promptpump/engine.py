@@ -10,8 +10,8 @@ from typing import Protocol, Sequence
 
 import requests
 
+from .config import DEFAULT_MODEL, get_model_preference  # noqa: F401 - public compatibility re-export
 from .context import WorkspaceContext
-from .config import DEFAULT_MODEL, get_model_preference
 from .model_selection import select_installed_model
 from .stack_profiles import resolve_stacks
 from .telemetry import InferenceMetrics
@@ -313,6 +313,7 @@ class PromptCompiler:
     def build_messages(
         self, shorthand: str, context: WorkspaceContext, stacks: Sequence[str] = (),
         mode: PromptMode | str = PromptMode.CODE, *, new_project: bool = False,
+        confirmed_intent: str | None = None, intent_context: str | None = None,
     ) -> list[Message]:
         """Assemble the system + user messages (also used by ``--dry-run``)."""
         selected_mode = PromptMode(mode)
@@ -323,13 +324,18 @@ class PromptCompiler:
             {
                 "role": "system",
                 "content": build_system_prompt(
-                    profiles, selected_mode, new_project=new_project
+                    profiles, selected_mode, new_project=new_project,
+                    confirmed_intent=confirmed_intent,
                 ),
             },
             {
                 "role": "user",
                 "content": build_user_message(
-                    shorthand, context.render(), selected_mode, new_project=new_project
+                    shorthand,
+                    context.render(),
+                    selected_mode,
+                    new_project=new_project,
+                    intent_context=intent_context,
                 ),
             },
         ]
@@ -337,6 +343,7 @@ class PromptCompiler:
     def compile(
         self, shorthand: str, context: WorkspaceContext, stacks: Sequence[str] = (),
         mode: PromptMode | str = PromptMode.CODE, *, new_project: bool = False,
+        confirmed_intent: str | None = None, intent_context: str | None = None,
     ) -> CompileResult:
         """Compile ``shorthand`` into a validated prompt for the selected mode."""
         if not shorthand.strip():
@@ -345,7 +352,8 @@ class PromptCompiler:
         selected_mode = PromptMode(mode)
         required_tags = get_required_tags(selected_mode)
         messages = self.build_messages(
-            shorthand, context, stacks, selected_mode, new_project=new_project
+            shorthand, context, stacks, selected_mode, new_project=new_project,
+            confirmed_intent=confirmed_intent, intent_context=intent_context,
         )
         metrics: list[InferenceMetrics] = []
 

@@ -4,7 +4,7 @@ import json
 import sys
 import threading
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from enum import Enum
 from pathlib import Path
 from typing import Annotated, Optional
@@ -16,7 +16,13 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
-from .config import get_model_preference, set_model_preference
+from .config import (
+    get_intent_configuration,
+    get_model_preference,
+    has_intent_configuration,
+    set_intent_configuration,
+    set_model_preference,
+)
 from .context import WorkspaceContext, scan_workspace
 from .engine import (
     DEFAULT_HOST,
@@ -26,6 +32,12 @@ from .engine import (
     PromptCompiler,
     PromptPumpError,
 )
+from .intent.classifier import DEFAULT_INTENT_MODEL, IntentClassifier
+from .intent.confirmation import ConfirmationRequiredError
+from .intent.feedback import export_feedback, feedback_path, read_feedback, record_correction
+from .intent.ollama_client import IntentOllamaClient, IntentOllamaError
+from .intent.schemas import IntentConfiguration, IntentMode, IntentType
+from .intent.workflow import resolve_intent
 from .model_selection import (
     available_chat_models,
     select_installed_model,
@@ -63,6 +75,10 @@ app = typer.Typer(
     invoke_without_command=True,
     add_completion=False,
 )
+intent_app = typer.Typer(help="Configure and inspect Smart Intent Detection.", no_args_is_help=True)
+intent_feedback_app = typer.Typer(help="Inspect or export consented local corrections.", no_args_is_help=True)
+app.add_typer(intent_app, name="intent")
+intent_app.add_typer(intent_feedback_app, name="feedback")
 
 # Progress and diagnostics go to stderr so stdout stays clean for piping the prompt.
 err = Console(stderr=True)
@@ -270,9 +286,17 @@ def run(
     ctx: typer.Context,
     prompt: Annotated[str, typer.Argument(help="Shorthand prompt, e.g. 'add jwt auth'.")],
     prompt_type: Annotated[
-        PromptMode,
+        Optional[PromptMode],
         typer.Option("--type", help="Prompt type: code, image, or content."),
-    ] = PromptMode.CODE,
+    ] = None,
+    intent_mode: Annotated[
+        Optional[IntentMode],
+        typer.Option("--intent-mode", help="Intent detection: off, auto, smart, or confirm."),
+    ] = None,
+    intent: Annotated[
+        Optional[IntentType],
+        typer.Option("--intent", help="Explicit intent override; skips classification."),
+    ] = None,
     stack: Annotated[
         Optional[list[str]],
         typer.Option("--stack", "-s", help="Code-mode stack rules to inject (repeatable). See `stacks`."),
@@ -344,6 +368,52 @@ def run(
     _notes.clear()
     if log:
         ctx.call_on_close(lambda: log.write_text("\n".join(_notes) + "\n", encoding="utf-8"))
+    explicit_prompt_type = prompt_type
+    try:
+        intent_config = get_intent_configuration()
+    except ValueError as exc:
+        note(f"[yellow]Invalid intent configuration; detection is disabled: {escape(str(exc))}[/yellow]")
+        intent_config = IntentConfiguration()
+    if dry_run and intent is None and (intent_mode is not None or intent_config.enabled):
+        note("[dim]Intent detection is skipped during --dry-run; use --type/--intent to inspect a specific payload.[/dim]")
+    try:
+        intent_resolution = resolve_intent(
+            prompt,
+            intent_config,
+            requested_mode=IntentMode.OFF if dry_run and intent is None else intent_mode,
+            explicit_prompt_type=explicit_prompt_type,
+            explicit_intent=intent,
+            console=err,
+            is_tty=sys.stdin.isatty(),
+        )
+    except (ConfirmationRequiredError, ValueError) as exc:
+        note(f"[red]error:[/red] {escape(str(exc))}")
+        raise typer.Exit(2) from exc
+    if intent_resolution.warning:
+        note(f"[yellow]{escape(intent_resolution.warning)}[/yellow]")
+    if intent_resolution.cancelled:
+        note("[dim]Prompt enhancement cancelled.[/dim]")
+        raise typer.Exit()
+    prompt_type = intent_resolution.prompt_type
+    confirmed_intent = intent_resolution.intent.value if intent_resolution.intent else None
+    intent_context = intent_resolution.clarification
+    if (
+        intent_resolution.corrected
+        and intent_config.collect_feedback
+        and intent_resolution.prediction is not None
+        and intent_resolution.intent is not None
+    ):
+        try:
+            saved = record_correction(
+                enabled=True,
+                original_prompt=prompt,
+                predicted_intent=intent_resolution.prediction.primary_intent,
+                selected_intent=intent_resolution.intent,
+            )
+            if saved:
+                note("[dim]Saved your correction locally (feedback is enabled).[/dim]")
+        except OSError as exc:
+            note(f"[yellow]Could not save local intent feedback: {escape(str(exc))}[/yellow]")
     if (
         model is None
         and not dry_run
@@ -407,6 +477,8 @@ def run(
                 stack_names,
                 prompt_type,
                 new_project=(prompt_type is PromptMode.CODE and project_type is ProjectKind.NEW),
+                confirmed_intent=confirmed_intent,
+                intent_context=intent_context,
             )
         )
         _emit(payload, output)
@@ -438,6 +510,8 @@ def run(
                 stack_names,
                 prompt_type,
                 new_project=(prompt_type is PromptMode.CODE and project_type is ProjectKind.NEW),
+                confirmed_intent=confirmed_intent,
+                intent_context=intent_context,
             )
     except PromptPumpError as exc:
         slow_notice.cancel()
@@ -473,6 +547,7 @@ def run(
 
 def _interactive_menu(ctx: typer.Context) -> None:
     """Show the entry menu and invoke the selected enhancement workflow."""
+    _offer_first_run_intent_setup()
     selected_model = _choose_model_in_menu()
     ctx.meta["promptpump_model_selection_checked"] = True
     err.print("[bold cyan]PromptPump[/bold cyan] — choose what kind of prompt to enhance")
@@ -523,6 +598,23 @@ def _prompt_project_directory() -> Path:
         if candidate.is_dir():
             return candidate.resolve()
         err.print(f"[red]Folder not found:[/red] {escape(str(candidate))}")
+
+
+def _offer_first_run_intent_setup() -> None:
+    """Offer one optional setup prompt in the interactive menu, never in pipelines."""
+    if not sys.stdin.isatty() or has_intent_configuration():
+        return
+    err.print(
+        "[dim]Optional: Smart Intent Detection uses a small installed Ollama model to "
+        "classify requests. It is off unless you enable it; no model is downloaded automatically.[/dim]"
+    )
+    if typer.confirm("Set up Smart Intent Detection now?", default=False):
+        intent_configure(enabled=True)
+        return
+    try:
+        set_intent_configuration(IntentConfiguration())
+    except OSError as exc:
+        err.print(f"[yellow]Could not save the setup choice: {escape(str(exc))}[/yellow]")
 
 
 @app.command()
@@ -703,6 +795,299 @@ def doctor(
     model = selected
     err.print(f"[green]ok[/green] Ollama reachable at {host}")
     err.print(f"[green]ok[/green] Model '{model}' is installed and ready")
+
+
+@intent_app.command("status")
+def intent_status() -> None:
+    """Show Smart Intent Detection settings and local feedback status."""
+    try:
+        configuration = get_intent_configuration()
+    except ValueError as exc:
+        err.print(f"[red]Invalid intent configuration:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    table = Table("Setting", "Value")
+    table.add_row("Enabled", "yes" if configuration.enabled else "no")
+    table.add_row("Mode", configuration.mode.value)
+    table.add_row("Model preference", configuration.model or DEFAULT_INTENT_MODEL)
+    table.add_row("Endpoint", configuration.endpoint)
+    table.add_row("Auto threshold", f"{configuration.auto_threshold:.2f}")
+    table.add_row("Confirmation threshold", f"{configuration.confirmation_threshold:.2f}")
+    table.add_row("Local feedback", "enabled" if configuration.collect_feedback else "disabled")
+    Console().print(table)
+    try:
+        models = available_chat_models(IntentOllamaClient(configuration.endpoint).list_models())
+    except IntentOllamaError as exc:
+        err.print(f"[yellow]{escape(str(exc))}[/yellow]")
+    else:
+        if configuration.model and configuration.model not in models:
+            err.print("[yellow]Configured intent model is not installed; runtime will use a local fallback.[/yellow]")
+        err.print(f"[dim]{len(models)} installed chat model(s) available.[/dim]")
+    try:
+        count = len(read_feedback())
+    except (OSError, ValueError) as exc:
+        err.print(f"[yellow]Could not read local feedback: {escape(str(exc))}[/yellow]")
+    else:
+        err.print(f"[dim]{count} local feedback record(s).[/dim]")
+
+
+@intent_app.command("models")
+def intent_models() -> None:
+    """List installed Ollama chat models available to the intent classifier."""
+    try:
+        configuration = get_intent_configuration()
+        models = available_chat_models(IntentOllamaClient(configuration.endpoint).list_models())
+    except (IntentOllamaError, ValueError) as exc:
+        err.print(f"[red]{escape(str(exc))}[/red]")
+        raise typer.Exit(1) from exc
+    if not models:
+        err.print("[yellow]No chat models are installed. Configure one with `promptpump intent configure`.[/yellow]")
+        return
+    preferred = configuration.model or DEFAULT_INTENT_MODEL
+    selected = IntentClassifier(
+        IntentOllamaClient(configuration.endpoint), model=preferred
+    ).resolve_model()
+    table = Table("#", "Installed chat model", "Intent default")
+    for index, model_name in enumerate(models, start=1):
+        table.add_row(str(index), model_name, "current" if model_name == selected else "")
+    Console().print(table)
+
+
+def _pull_intent_model(client: IntentOllamaClient, model_name: str) -> None:
+    """Display compact pull progress after the user explicitly approved a download."""
+    state = {"last": "", "percent": -10}
+
+    def progress(chunk: dict) -> None:
+        status = str(chunk.get("status", "downloading"))
+        total, completed = chunk.get("total"), chunk.get("completed")
+        percent = int(completed * 100 / total) if isinstance(total, int) and total and isinstance(completed, int) else None
+        if status != state["last"] or (percent is not None and percent >= state["percent"] + 10):
+            suffix = f" {percent}%" if percent is not None else ""
+            err.print(f"[dim]{escape(status)}{suffix}[/dim]")
+            state["last"] = status
+            if percent is not None:
+                state["percent"] = percent
+
+    err.print(f"[bold]Downloading Ollama model {escape(model_name)}…[/bold]")
+    client.pull(model_name, progress)
+    err.print(f"[green]Model {escape(model_name)} is installed.[/green]")
+
+
+@intent_app.command("configure")
+def intent_configure(
+    enabled: Annotated[
+        Optional[bool], typer.Option("--enable/--disable", help="Turn Smart Intent Detection on or off.")
+    ] = None,
+    model: Annotated[Optional[str], typer.Option("--model", help="Installed or custom Ollama model name.")] = None,
+    mode: Annotated[Optional[IntentMode], typer.Option("--mode", help="Default mode: smart, confirm, auto, off.")] = None,
+    endpoint: Annotated[Optional[str], typer.Option("--endpoint", help="Ollama endpoint.")] = None,
+    auto_threshold: Annotated[Optional[float], typer.Option("--auto-threshold", min=0, max=1)] = None,
+    confirmation_threshold: Annotated[Optional[float], typer.Option("--confirmation-threshold", min=0, max=1)] = None,
+    collect_feedback: Annotated[
+        Optional[bool], typer.Option("--feedback/--no-feedback", help="Store corrections locally after consent.")
+    ] = None,
+    timeout: Annotated[Optional[float], typer.Option("--timeout", min=0.1, max=600)] = None,
+) -> None:
+    """Set up local intent detection; no model is downloaded without confirmation."""
+    try:
+        current = get_intent_configuration()
+    except ValueError as exc:
+        err.print(f"[red]Invalid current configuration:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    interactive = sys.stdin.isatty()
+    target_enabled = enabled
+    if target_enabled is None:
+        if not interactive:
+            err.print("[red]Use --enable or --disable in a non-interactive shell.[/red]")
+            raise typer.Exit(2)
+        target_enabled = typer.confirm("Enable Smart Intent Detection?", default=current.enabled)
+
+    chosen_endpoint = (endpoint or current.endpoint).rstrip("/")
+    chosen_mode = mode or current.mode
+    chosen_auto_threshold = auto_threshold if auto_threshold is not None else current.auto_threshold
+    chosen_confirmation_threshold = (
+        confirmation_threshold
+        if confirmation_threshold is not None
+        else current.confirmation_threshold
+    )
+    chosen_timeout = timeout if timeout is not None else current.timeout
+    feedback_enabled = current.collect_feedback if collect_feedback is None else collect_feedback
+    if not (0 <= chosen_confirmation_threshold < chosen_auto_threshold <= 1):
+        err.print("[red]Thresholds must satisfy 0 <= confirmation < auto <= 1.[/red]")
+        raise typer.Exit(2)
+
+    if not target_enabled:
+        if collect_feedback is None:
+            feedback_enabled = False
+        try:
+            saved_path = set_intent_configuration(
+                replace(
+                    current,
+                    enabled=False,
+                    endpoint=chosen_endpoint,
+                    mode=chosen_mode,
+                    auto_threshold=chosen_auto_threshold,
+                    confirmation_threshold=chosen_confirmation_threshold,
+                    collect_feedback=feedback_enabled,
+                    timeout=chosen_timeout,
+                )
+            )
+        except OSError as exc:
+            err.print(f"[red]Could not save settings:[/red] {escape(str(exc))}")
+            raise typer.Exit(1) from exc
+        err.print(f"[green]Smart Intent Detection disabled.[/green] Saved in {saved_path}")
+        return
+
+    if interactive:
+        choices = ["smart", "confirm", "auto", "off"]
+        current_mode = chosen_mode.value if chosen_mode.value in choices else "smart"
+        err.print("Detection modes: smart (recommended), confirm (always), auto, off")
+        selected_mode = typer.prompt("Detection mode", default=current_mode)
+        try:
+            chosen_mode = IntentMode(selected_mode.strip().lower())
+        except ValueError as exc:
+            err.print("[red]Choose smart, confirm, auto, or off.[/red]")
+            raise typer.Exit(2) from exc
+
+    client = IntentOllamaClient(chosen_endpoint, timeout=chosen_timeout)
+    try:
+        installed = available_chat_models(client.list_models())
+    except IntentOllamaError as exc:
+        err.print(f"[red]{escape(str(exc))}[/red]")
+        if interactive and typer.confirm("Skip setup for now?", default=True):
+            err.print("[dim]No settings changed. Run `promptpump intent configure` when Ollama is ready.[/dim]")
+            return
+        raise typer.Exit(1) from exc
+
+    chosen_model = model or current.model
+    if interactive:
+        if installed:
+            err.print("Installed Ollama chat models:")
+            for index, item in enumerate(installed, start=1):
+                err.print(f"  {index}. {escape(item)}")
+            default_model = IntentClassifier(client, model=chosen_model or DEFAULT_INTENT_MODEL).resolve_model()
+            number = typer.prompt("Select a model number (0 for a custom name)", type=int,
+                                  default=installed.index(default_model) + 1)
+            if number == 0:
+                chosen_model = typer.prompt("Ollama model name", default=chosen_model or DEFAULT_INTENT_MODEL).strip()
+            elif 1 <= number <= len(installed):
+                chosen_model = installed[number - 1]
+            else:
+                err.print("[red]Choose a listed model number or 0.[/red]")
+                raise typer.Exit(2)
+        else:
+            chosen_model = typer.prompt("Model to install", default=chosen_model or DEFAULT_INTENT_MODEL).strip()
+
+    if not chosen_model:
+        chosen_model = IntentClassifier(client, model=DEFAULT_INTENT_MODEL).resolve_model()
+    if chosen_model not in installed:
+        pull_command = f"ollama pull {chosen_model}"
+        if not interactive or not typer.confirm(
+            f"'{chosen_model}' is not installed. Download it now? This may use substantial bandwidth and disk space.",
+            default=False,
+        ):
+            err.print(f"[yellow]Model is not installed. Review and run `{pull_command}` if you want it.[/yellow]")
+            raise typer.Exit(2)
+        try:
+            _pull_intent_model(client, chosen_model)
+            installed = available_chat_models(client.list_models())
+        except IntentOllamaError as exc:
+            err.print(f"[red]{escape(str(exc))}[/red]")
+            raise typer.Exit(1) from exc
+        if chosen_model not in installed:
+            err.print(f"[red]Ollama did not report '{escape(chosen_model)}' as installed after download.[/red]")
+            raise typer.Exit(1)
+
+    if interactive and collect_feedback is None:
+        err.print(
+            "[dim]Optional feedback stores your original prompt and corrected intent locally; "
+            "it is never sent to a service.[/dim]"
+        )
+        feedback_enabled = typer.confirm("Enable local correction collection?", default=False)
+    elif feedback_enabled and not current.collect_feedback and not interactive:
+        err.print("[red]Enable feedback only in an interactive session where its local storage is explained.[/red]")
+        raise typer.Exit(2)
+
+    classifier = IntentClassifier(client, model=chosen_model, timeout=chosen_timeout)
+    try:
+        smoke = classifier.classify("Create a small image of a red fox", forced_mode=PromptMode.IMAGE)
+    except IntentOllamaError as exc:
+        err.print(f"[red]Test classification failed:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    if smoke.primary_intent is IntentType.UNKNOWN:
+        err.print(f"[red]The model returned invalid structured output:[/red] {escape(smoke.reason)}")
+        raise typer.Exit(1)
+    err.print(
+        f"[green]Ollama and JSON validation passed.[/green] Test label: "
+        f"{smoke.prompt_type.value}/{smoke.primary_intent.value} ({smoke.confidence:.0%} heuristic score)."
+    )
+    configured = IntentConfiguration(
+        enabled=True,
+        provider="ollama",
+        model=chosen_model,
+        endpoint=chosen_endpoint,
+        mode=chosen_mode,
+        auto_threshold=chosen_auto_threshold,
+        confirmation_threshold=chosen_confirmation_threshold,
+        collect_feedback=feedback_enabled,
+        timeout=chosen_timeout,
+    )
+    try:
+        saved_path = set_intent_configuration(configured)
+    except OSError as exc:
+        err.print(f"[red]Could not save settings:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    err.print(f"[green]Smart Intent Detection configured.[/green] Saved in {saved_path}")
+
+
+@intent_feedback_app.command("status")
+def intent_feedback_status() -> None:
+    """Show whether local corrections are enabled and how many are stored."""
+    try:
+        configuration = get_intent_configuration()
+        records = read_feedback()
+    except (OSError, ValueError) as exc:
+        err.print(f"[red]Could not inspect feedback:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    err.print(f"Local feedback collection: {'enabled' if configuration.collect_feedback else 'disabled'}")
+    err.print(f"Records: {len(records)}")
+    err.print(f"File: {feedback_path()}")
+
+
+@intent_feedback_app.command("show")
+def intent_feedback_show() -> None:
+    """Display locally stored corrections for review."""
+    try:
+        records = read_feedback()
+    except (OSError, ValueError) as exc:
+        err.print(f"[red]Could not read feedback:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    table = Table("Time", "Predicted", "Selected", "Original prompt")
+    for record in records:
+        table.add_row(
+            str(record.get("timestamp", "")),
+            str(record.get("predicted_intent", "")),
+            str(record.get("selected_intent", "")),
+            str(record.get("original_prompt", "")),
+        )
+    Console().print(table)
+
+
+@intent_feedback_app.command("export")
+def intent_feedback_export(
+    destination: Annotated[
+        Path, typer.Argument(help="Destination JSONL file.")
+    ] = Path("promptpump-intent-feedback.jsonl"),
+) -> None:
+    """Export consented local corrections as a JSONL dataset."""
+    if destination.exists():
+        err.print(f"[red]File already exists; choose another destination:[/red] {escape(str(destination))}")
+        raise typer.Exit(2)
+    try:
+        count = export_feedback(destination)
+    except (OSError, ValueError) as exc:
+        err.print(f"[red]Could not export feedback:[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+    err.print(f"[green]Exported {count} record(s) to {escape(str(destination))}.[/green]")
 
 
 if __name__ == "__main__":

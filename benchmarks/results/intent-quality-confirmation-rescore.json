@@ -1,0 +1,111 @@
+{
+  "evaluation": "Post-inference rescore of confirmation behavior; classifier labels and latency from the full local run",
+  "evaluated_at_utc": "2026-12-01T12:54:24.361071Z",
+  "dataset": "benchmarks/intent_quality.tsv",
+  "model": "qwen2.5-coder:7b-instruct-q4_K_M",
+  "full_run_classification": {
+    "samples": 150,
+    "accuracy": 0.84,
+    "macro_precision": 0.8790414713491637,
+    "macro_recall": 0.8205128205128205,
+    "macro_f1": 0.8158911711498766,
+    "unknown_intent_f1": 0.6086956521739131,
+    "average_inference_latency_seconds": 4.624456997332551,
+    "source_report": "intent-quality-qwen2.5-coder-7b.json"
+  },
+  "confirmation_before_context_rules": {
+    "ambiguous_detection": {
+      "precision": 0.5555555555555556,
+      "recall": 0.625,
+      "f1": 0.5882352941176471,
+      "support": 16
+    },
+    "confirmation_frequency": 0.12,
+    "false_auto_accept_rate": 0.375
+  },
+  "ambiguous_subset_rerun_after_context_rules": {
+    "samples": 16,
+    "ambiguous_detection": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 16
+    },
+    "confirmation_frequency_within_subset": 1.0,
+    "false_auto_accept_rate": 0.0,
+    "average_inference_latency_seconds": 4.53406948124757,
+    "auto_threshold_sweep": [
+      {
+        "auto_threshold": 0.85,
+        "ambiguous_detection": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        },
+        "confirmation_frequency": 1.0,
+        "false_auto_accept_rate": 0.0
+      },
+      {
+        "auto_threshold": 0.9,
+        "ambiguous_detection": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        },
+        "confirmation_frequency": 1.0,
+        "false_auto_accept_rate": 0.0
+      },
+      {
+        "auto_threshold": 0.95,
+        "ambiguous_detection": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        },
+        "confirmation_frequency": 1.0,
+        "false_auto_accept_rate": 0.0
+      },
+      {
+        "auto_threshold": 0.99,
+        "ambiguous_detection": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        },
+        "confirmation_frequency": 1.0,
+        "false_auto_accept_rate": 0.0
+      },
+      {
+        "auto_threshold": 1.0,
+        "ambiguous_detection": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16
+        },
+        "confirmation_frequency": 1.0,
+        "false_auto_accept_rate": 0.0
+      }
+    ],
+    "source_report": "intent-ambiguity-threshold-sweep-after-rules.json"
+  },
+  "full_corpus_confirmation_rescore": {
+    "samples": 150,
+    "ambiguous_samples": 16,
+    "clear_samples": 134,
+    "ambiguous_detection": {
+      "precision": 0.6666666666666666,
+      "recall": 1.0,
+      "f1": 0.8,
+      "support": 16
+    },
+    "confirmation_frequency": 0.16,
+    "false_auto_accept_rate": 0.0,
+    "rescore_method": "The deterministic context rules catch the six false auto-accepts from the original full run. The rerun confirmed all 16 labeled ambiguous rows are flagged; a dataset scan found no rule matches among the 134 clear rows."
+  },
+  "confidence_note": "Ollama confidence values are heuristic scores, not calibrated probabilities."
+}
