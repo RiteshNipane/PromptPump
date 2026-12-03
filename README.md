@@ -8,6 +8,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/promptpump)](https://pypi.org/project/promptpump/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+**Current release: [v2.3.0](https://github.com/RiteshNipane/PromptPump/releases/tag/v2.3.0) · [PyPI](https://pypi.org/project/promptpump/2.3.0/).**
+
 100% local · no API keys · prompts stay on your machine
 
 </div>
@@ -24,12 +26,13 @@ Generative AI tools are only as good as the prompt you give them. A short reques
 
 A great prompt has **structure** (role, objective, constraints, output format) and **context** (what your project actually looks like). Writing that by hand every time is slow, so people skip it.
 
-PromptPump has three workflows, selected from the startup menu or with `--type`:
+PromptPump provides three prompt types, selected from the startup menu or with `--type`:
 
 1. **Code** lets you choose a new project (no scan) or an ongoing project (confirm or change the workspace, then add file-aware guidance and optional stack rules).
 2. **Image** structures the subject, visual style, composition, lighting, and relevant constraints.
 3. **Content** shapes stories, scripts, articles, and other writing around audience, structure, voice, and boundaries.
-4. **Compiles locally** with Ollama and can copy the enhanced prompt to your clipboard.
+
+PromptPump compiles these prompts locally with Ollama and can copy the enhanced prompt to your clipboard.
 
 ### How PromptPump structures requests
 
@@ -196,7 +199,7 @@ promptpump run "create a small 2D car game" --project-type new
 
 ![PromptPump selecting an installed Ollama model and enhancing an image-generation prompt](docs/images/interactive-image-generation-example.png)
 
-### PromptPump 2.2.0 terminal examples
+### Terminal examples captured with v2.2.0
 
 Image mode expands a short description into a prompt for an image-generation model:
 
@@ -364,7 +367,7 @@ promptpump run "add retry logic to the ollama client" --stats --dry-run
 `--stats` prints the budget breakdown and the **input reduction versus pasting the whole repository** (every non-ignored text file, counted with the same tokenizer). The percentage depends on your repo and budget; it is measured per run, never assumed.
 
 - Token counts use a deterministic heuristic (~4 characters/token) by default, so numbers are identical on every machine. `--tokenizer tiktoken` gives an OpenAI-tokenizer approximation. The only exact model-side figure is Ollama's `prompt_eval_count`, shown by `--stats` after a real run.
-- A big reduction is only a win if the relevant files survive. The library exposes `gold_file_recall(context, files)` to check that, and the upcoming benchmark reports it alongside accuracy.
+- A big reduction is only a win if the relevant files survive. The library exposes `gold_file_recall(context, files)` and `gold_symbol_recall(context, gold)` to measure retention. The repository includes task-quality and intent-classification benchmark harnesses with results under [benchmarks](benchmarks/).
 - Ranking is lexical (BM25 over file paths, symbol names, and text), not semantic, so a prompt that uses different words than your code can rank poorly. Naming a file or function in the shorthand helps.
 
 ## Performance and telemetry
@@ -429,7 +432,7 @@ placement.
 
 ## Evaluation status
 
-**Current automated test suite (2026-12-01):** `python -m pytest -q` — **129 passed** (2 dependency deprecation warnings).
+**Current automated test suite (2026-12-03):** `python -m pytest -q` — **129 passed** (2 dependency deprecation warnings).
 
 **Historical automated test suite (2026-11-22):** **84 passed** (2 dependency deprecation warnings).
 
