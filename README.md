@@ -2,7 +2,7 @@
 
 # ⚡ PromptPump
 
-**convert ideas into reality.**
+**Enhance your prompt from a one-line idea into a production-grade coding prompt.**
 
 [![PyPI](https://img.shields.io/pypi/v/promptpump)](https://pypi.org/project/promptpump/)
 [![Python](https://img.shields.io/pypi/pyversions/promptpump)](https://pypi.org/project/promptpump/)
